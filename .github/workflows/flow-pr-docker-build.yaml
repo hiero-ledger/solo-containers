@@ -1,0 +1,78 @@
+##
+# Copyright (C) 2026 Hedera Hashgraph, LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+##
+
+# Builds every image on a pull request, one job per image, without pushing. Until this existed the
+# only build was the manually dispatched release, so a broken Dockerfile or an unresolvable base
+# image reached main and surfaced during a release. The matrix, platforms and action versions match
+# "Deploy Release Artifact" so a PR fails for the same reasons a release would.
+name: 'PR Docker Build'
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  docker-build:
+    name: Build / ${{ matrix.image }}
+    runs-on: hl-solo-cont-lin-md
+    strategy:
+      # Report every broken image in one run rather than stopping at the first.
+      fail-fast: false
+      matrix:
+        image:
+          - backup-uploader
+          - debian-s6-java25
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Qemu
+        uses: step-security/setup-qemu-action@d21542abd2ae44772cf2276e75ee4ec531d598b6 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: step-security/setup-buildx-action@e50058a0fcd8d1a7d626c905502d010a468bf238 # v4.4.1
+
+      # No registry login: the release workflow owns publishing, and a pull request from a fork must
+      # not hold push credentials.
+      - name: Build Docker Image
+        uses: step-security/docker-build-push-action@b736dc8a921e02a288f956d3dd9111e276a4cfec # v7.4.0
+        with:
+          context: docker/${{ matrix.image }}
+          platforms: linux/amd64, linux/arm64
+          push: false

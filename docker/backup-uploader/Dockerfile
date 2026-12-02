@@ -20,8 +20,8 @@ RUN apt-get update && \
 RUN mkdir -p "/app"
 
 COPY cron /etc/cron.d/backup
-ADD backup.sh /app/
-ADD entrypoint.sh /app/
+COPY backup.sh /app/
+COPY entrypoint.sh /app/
 RUN chmod ugo+x /app/backup.sh /app/entrypoint.sh
 
 COPY rclone.conf /root/.config/rclone/rclone.conf

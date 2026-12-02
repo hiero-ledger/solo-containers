@@ -1,0 +1,110 @@
+##
+# Copyright (C) 2026 Hedera Hashgraph, LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+##
+
+# Lints the three kinds of file this repository actually contains: Dockerfiles, workflows and
+# Markdown. Each linter runs as its own job so one failure still reports the others, and each runs
+# from an image pinned by digest, the same way the Dockerfiles pin their bases.
+#
+# hadolint fails on errors only. The Dockerfiles carry warnings and info findings (unpinned apt
+# packages, consecutive RUN layers) that are deliberate or would need a rebuild to change; they stay
+# visible in the log without blocking a pull request.
+name: 'PR Lint'
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  HADOLINT_IMAGE: ghcr.io/hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.9@sha256:a0383f60d92601e2694e24b24d37df7b6a40bed7cedbc447611c50009bf02d94
+  MARKDOWNLINT_IMAGE: davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889
+
+jobs:
+  dockerfiles:
+    name: Lint / Dockerfiles
+    runs-on: hl-solo-cont-lin-md
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run hadolint
+        run: |
+          set -euo pipefail
+          status=0
+          while IFS= read -r dockerfile; do
+            echo "::group::${dockerfile}"
+            docker run --rm -i "${HADOLINT_IMAGE}" hadolint --failure-threshold error - <"${dockerfile}" || status=1
+            echo "::endgroup::"
+          done < <(find docker -name Dockerfile -type f | sort)
+          exit "${status}"
+
+  workflows:
+    name: Lint / Workflows
+    runs-on: hl-solo-cont-lin-md
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Self-hosted runner labels are declared in .github/actionlint.yaml.
+      - name: Run actionlint
+        run: docker run --rm -v "${PWD}:/repo:ro" -w /repo "${ACTIONLINT_IMAGE}" -color
+
+  markdown:
+    name: Lint / Markdown
+    runs-on: hl-solo-cont-lin-md
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run markdownlint
+        run: docker run --rm -v "${PWD}:/workdir:ro" -w /workdir "${MARKDOWNLINT_IMAGE}" "**/*.md"

@@ -146,7 +146,7 @@ RUN mkdir -p "/opt/hgcapp" && \
     chown 2000:2000 "/var/log/network-node"
 
 # Add the entrypoint script and systemd service file
-ADD entrypoint.sh /opt/hgcapp/services-hedera/HapiApp2.0/
+COPY entrypoint.sh /opt/hgcapp/services-hedera/HapiApp2.0/
 
 # Ensure proper file permissions
 RUN chmod -R +x /opt/hgcapp/services-hedera/HapiApp2.0/entrypoint.sh && \
@@ -157,7 +157,7 @@ RUN mkdir -p /etc/network-node/env && \
     mkdir -p /etc/network-node/config && \
     touch /etc/network-node/env/application.env
 
-ADD stage_files.sh /etc/network-node/startup/
+COPY stage_files.sh /etc/network-node/startup/
 
 RUN chown -R 2000:2000 /etc/network-node && \
     chmod -R +x /etc/network-node/startup/stage_files.sh && \

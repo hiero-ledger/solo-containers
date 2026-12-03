@@ -2,5 +2,4 @@
 
 Container images used by [solo-charts repository](https://github.com/hiero-ledger/solo-charts).
 
-This repository also builds and publishes S6-based Java 21 node images used by Solo.
-
+This repository also builds and publishes S6-based Java 25 node images used by Solo.

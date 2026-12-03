@@ -100,12 +100,20 @@ jobs:
             echo "No release version produced (likely no releasable commits). Skipping publish jobs."
           fi
 
+  # One job per image so the two build concurrently instead of queueing behind each other on a single
+  # runner. create-github-release needs this job, which waits for every leg, so the release still
+  # publishes only after both images are pushed.
   publish-docker-image:
-    name: Publish / Docker Image
+    name: Publish / ${{ matrix.image }}
     runs-on: hl-solo-cont-lin-md
     needs:
       - prepare-release
     if: ${{ needs.prepare-release.outputs.should-release == 'true' }}
+    strategy:
+      matrix:
+        image:
+          - backup-uploader
+          - debian-s6-java25
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -136,21 +144,13 @@ jobs:
       - name: Set up Docker Buildx
         uses: step-security/setup-buildx-action@e50058a0fcd8d1a7d626c905502d010a468bf238 # v4.4.1
 
-      - name: Build Docker Image (backup-uploader)
+      - name: Build Docker Image
         uses: step-security/docker-build-push-action@b736dc8a921e02a288f956d3dd9111e276a4cfec # v7.4.0
         with:
-          context: docker/backup-uploader
+          context: docker/${{ matrix.image }}
           platforms: linux/amd64, linux/arm64
           push: ${{ github.event.inputs.dry-run-enabled != 'true' }}
-          tags: ghcr.io/${{ github.repository }}/backup-uploader:${{ needs.prepare-release.outputs.version }}
-
-      - name: Build Docker Image (debian-s6-java25)
-        uses: step-security/docker-build-push-action@b736dc8a921e02a288f956d3dd9111e276a4cfec # v7.4.0
-        with:
-          context: docker/debian-s6-java25
-          platforms: linux/amd64, linux/arm64
-          push: ${{ github.event.inputs.dry-run-enabled != 'true' }}
-          tags: ghcr.io/${{ github.repository }}/debian-s6-java25:${{ needs.prepare-release.outputs.version }}
+          tags: ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ needs.prepare-release.outputs.version }}
 
   create-github-release:
     name: Github / Release
